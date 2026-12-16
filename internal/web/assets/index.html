@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>latency-tray</title>
+<link rel="stylesheet" href="uplot.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main class="viz-root">
+  <header>
+    <div>
+      <h1 id="host">latency-tray</h1>
+      <div id="url" class="muted"></div>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Time range">
+        <button type="button" data-range="1h" aria-pressed="true">1h</button>
+        <button type="button" data-range="24h" aria-pressed="false">24h</button>
+        <button type="button" data-range="7d" aria-pressed="false">7d</button>
+      </div>
+      <button type="button" id="copy">Copy summary</button>
+    </div>
+  </header>
+
+  <section class="tiles" aria-label="Summary">
+    <div class="tile"><div class="label">Uptime</div><div class="value" id="uptime">–</div><div class="sub" id="probes"></div></div>
+    <div class="tile"><div class="label">p50</div><div class="value" id="p50">–</div><div class="sub">successful probes</div></div>
+    <div class="tile"><div class="label">p95</div><div class="value" id="p95">–</div><div class="sub">successful probes</div></div>
+    <div class="tile"><div class="label">Max</div><div class="value" id="max">–</div><div class="sub">successful probes</div></div>
+    <div class="tile"><div class="label">Failures</div><div class="value" id="nfail">–</div><div class="sub" id="classes"></div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Total time (ms)</h2>
+      <div class="key"><span class="mark-fail" aria-hidden="true"></span>failed probe<span class="mark-warn" aria-hidden="true"></span><span id="warnlabel">slow threshold</span></div>
+    </div>
+    <div id="chart-total" class="chart"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Time by phase (ms, stacked)</h2>
+      <div class="muted small">DNS + TCP connect + TLS handshake + time to first byte. Reused connections show only TTFB.</div>
+    </div>
+    <div id="chart-phase" class="chart"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Recent failures</h2><div class="muted small" id="failnote"></div></div>
+    <table>
+      <thead><tr><th>Time</th><th>Class</th><th>Status</th><th>Message</th></tr></thead>
+      <tbody id="failrows"></tbody>
+    </table>
+  </section>
+
+  <footer class="muted small">Local page served by latency-tray on 127.0.0.1. Times are shown in this computer's time zone. Refreshes every 30 s.</footer>
+  <textarea id="summarytext" class="offscreen" aria-hidden="true" tabindex="-1" readonly></textarea>
+  <div id="toast" role="status" aria-live="polite"></div>
+</main>
+<script src="uplot.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
