@@ -278,3 +278,7 @@ GOOS=windows go list -deps ./cmd/latency-tray | grep '\.' | sort
   `internal/winutil` has non-Windows stand-ins (no single-instance lock, no
   start at login). systray on macOS needs cgo.
 - **Proxy authentication** (NTLM / Kerberos / Basic): reported as `proxy-auth-407`.
+
+## License
+
+MIT. See [LICENSE](LICENSE). uPlot is MIT as well (`internal/web/assets/vendor/uplot/LICENSE`).
