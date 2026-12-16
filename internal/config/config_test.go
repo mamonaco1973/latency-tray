@@ -13,7 +13,7 @@ func TestFlagsAndDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.Interval != 5*time.Second || c.Fresh || c.Timeout != 10*time.Second || c.WarnMs != 500 ||
-		c.FailThreshold != 3 || c.RetentionDays != 14 {
+		c.FailThreshold != 3 || c.RetentionDays != 14 || c.Graph != "window" {
 		t.Fatalf("%+v", c)
 	}
 	if c.Host() != "x.example" {
@@ -23,12 +23,12 @@ func TestFlagsAndDefaults(t *testing.T) {
 
 func TestFileOverridesFlags(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.json")
-	os.WriteFile(p, []byte(`{"url":"https://file.example/","interval":"1m","warn-ms":250,"fresh":false}`), 0o600)
+	os.WriteFile(p, []byte(`{"url":"https://file.example/","interval":"1m","warn-ms":250,"fresh":false,"graph":"browser"}`), 0o600)
 	c, _, err := Load([]string{"-url", "https://flag.example/", "-interval", "5s", "-fail-threshold", "7"}, p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.URL != "https://file.example/" || c.Interval != time.Minute || c.WarnMs != 250 || c.Fresh {
+	if c.URL != "https://file.example/" || c.Interval != time.Minute || c.WarnMs != 250 || c.Fresh || c.Graph != "browser" {
 		t.Fatalf("file values should win: %+v", c)
 	}
 	if c.FailThreshold != 7 {
@@ -52,6 +52,7 @@ func TestErrors(t *testing.T) {
 		"unknown flag":  {[]string{"-url", "https://x/", "-insecure"}, ""},
 		"unknown key":   {[]string{"-url", "https://x/"}, bad},
 		"stray arg":     {[]string{"-url", "https://x/", "extra"}, ""},
+		"bad graph":     {[]string{"-url", "https://x/", "-graph", "native"}, ""},
 	} {
 		if _, _, err := Load(tc.args, tc.file); err == nil {
 			t.Errorf("%s: expected error", name)

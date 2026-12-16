@@ -23,7 +23,7 @@ type Autostart interface {
 // App wires the monitor to the tray.
 type App struct {
 	Host      string
-	PageURL   string
+	ShowGraph func() // opens the graph window or browser page
 	DataDir   string
 	Monitor   *monitor.Monitor
 	Autostart Autostart
@@ -56,7 +56,7 @@ func (a *App) onReady(ctx context.Context) {
 	head := systray.AddMenuItem(a.Host, "Monitored URL host")
 	head.Disable()
 	systray.AddSeparator()
-	show := systray.AddMenuItem("Show graph", "Open the graph in your browser")
+	show := systray.AddMenuItem("Show graph", "Open the latency and uptime graph")
 	a.pause = systray.AddMenuItem("Pause", "Stop probing until resumed")
 	now := systray.AddMenuItem("Probe now", "Run a probe immediately")
 	folder := systray.AddMenuItem("Open data folder", "History and log files")
@@ -76,9 +76,7 @@ func (a *App) onReady(ctx context.Context) {
 		for {
 			select {
 			case <-show.ClickedCh:
-				if err := a.Open(a.PageURL); err != nil {
-					a.Log.Printf("open graph: %v", err)
-				}
+				a.ShowGraph()
 			case <-a.pause.ClickedCh:
 				a.Monitor.SetPaused(!a.Monitor.Paused())
 			case <-now.ClickedCh:

@@ -11,6 +11,7 @@ import (
 
 	"github.com/mamonaco1973/latency-tray/internal/applog"
 	"github.com/mamonaco1973/latency-tray/internal/config"
+	"github.com/mamonaco1973/latency-tray/internal/graphwin"
 	"github.com/mamonaco1973/latency-tray/internal/history"
 	"github.com/mamonaco1973/latency-tray/internal/monitor"
 	"github.com/mamonaco1973/latency-tray/internal/probe"
@@ -29,7 +30,26 @@ func main() {
 	os.Exit(run())
 }
 
+// dataDir is %LOCALAPPDATA%\latency-tray (history and log; not roamed).
+func dataDir() (string, error) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(cache, winutil.AppName), nil
+}
+
 func run() int {
+	// Child process that only shows the graph window (started by the tray).
+	if len(os.Args) == 3 && os.Args[1] == graphwin.Flag {
+		dir, err := dataDir()
+		if err != nil {
+			return graphwin.ExitFallback
+		}
+		log := applog.New(filepath.Join(dir, winutil.AppName+".log"), 1<<20)
+		return graphwin.Run(os.Args[2], dir, os.Stdin, log.Printf)
+	}
+
 	// %APPDATA%\latency-tray\config.json (roaming settings).
 	var cfgPath string
 	if dir, err := os.UserConfigDir(); err == nil {
@@ -59,21 +79,19 @@ func run() int {
 	}
 	defer release()
 
-	// %LOCALAPPDATA%\latency-tray (history and log; not roamed).
-	cache, err := os.UserCacheDir()
+	dir, err := dataDir()
 	if err != nil {
 		winutil.Alert(title, "No local app data folder: "+err.Error())
 		return 1
 	}
-	dataDir := filepath.Join(cache, winutil.AppName)
-	store, err := history.New(dataDir)
+	store, err := history.New(dir)
 	if err != nil {
 		winutil.Alert(title, "Cannot create data folder: "+err.Error())
 		return 1
 	}
-	log := applog.New(filepath.Join(dataDir, winutil.AppName+".log"), 1<<20)
-	log.Printf("start version=%s url=%s interval=%s timeout=%s warn-ms=%d fail-threshold=%d fresh=%v retention-days=%d",
-		version, cfg.URL, cfg.Interval, cfg.Timeout, cfg.WarnMs, cfg.FailThreshold, cfg.Fresh, cfg.RetentionDays)
+	log := applog.New(filepath.Join(dir, winutil.AppName+".log"), 1<<20)
+	log.Printf("start version=%s url=%s interval=%s timeout=%s warn-ms=%d fail-threshold=%d fresh=%v retention-days=%d graph=%s",
+		version, cfg.URL, cfg.Interval, cfg.Timeout, cfg.WarnMs, cfg.FailThreshold, cfg.Fresh, cfg.RetentionDays, cfg.Graph)
 	defer log.Printf("exit")
 
 	prober := probe.New(probe.Options{
@@ -111,10 +129,19 @@ func run() int {
 		return 1
 	}
 
+	graph := &graphwin.Launcher{
+		ID:      winutil.ID(cfg.URL),
+		PageURL: page,
+		Browser: cfg.Graph == "browser",
+		Open:    winutil.Open,
+		Log:     log,
+	}
+	defer graph.Close()
+
 	app := &tray.App{
 		Host:      cfg.Host(),
-		PageURL:   page,
-		DataDir:   dataDir,
+		ShowGraph: graph.Show,
+		DataDir:   dir,
 		Monitor:   mon,
 		Autostart: run,
 		Open:      winutil.Open,

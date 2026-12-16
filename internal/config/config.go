@@ -25,6 +25,7 @@ type Config struct {
 	FailThreshold int
 	Fresh         bool
 	RetentionDays int
+	Graph         string // "window" (WebView2, browser fallback) or "browser"
 }
 
 // Defaults returns the built-in defaults.
@@ -36,6 +37,7 @@ func Defaults() Config {
 		FailThreshold: 3,
 		Fresh:         true,
 		RetentionDays: 14,
+		Graph:         "window",
 	}
 }
 
@@ -49,6 +51,7 @@ type fileConfig struct {
 	FailThreshold *int    `json:"fail-threshold"`
 	Fresh         *bool   `json:"fresh"`
 	RetentionDays *int    `json:"retention-days"`
+	Graph         *string `json:"graph"`
 }
 
 // Usage is shown for -h and for bad flags.
@@ -61,6 +64,7 @@ const Usage = `latency-tray -url https://host/path [flags]
   -fail-threshold int    consecutive failures before the icon turns red (default 3)
   -fresh bool            new connection every probe, so DNS/TCP/TLS are measured (default true)
   -retention-days int    delete history files older than this many days, 0 = keep (default 14)
+  -graph string          "window" (own window via WebView2, browser fallback) or "browser" (default window)
   -version               print the version and exit
 
 Values in %APPDATA%\latency-tray\config.json override these flags.`
@@ -81,6 +85,7 @@ func Load(args []string, configPath string) (Config, bool, error) {
 	fs.IntVar(&c.FailThreshold, "fail-threshold", c.FailThreshold, "")
 	fs.BoolVar(&c.Fresh, "fresh", c.Fresh, "")
 	fs.IntVar(&c.RetentionDays, "retention-days", c.RetentionDays, "")
+	fs.StringVar(&c.Graph, "graph", c.Graph, "")
 	version := fs.Bool("version", false, "")
 	if err := fs.Parse(args); err != nil {
 		return c, false, err
@@ -143,6 +148,9 @@ func applyFile(c *Config, path string) error {
 	if f.RetentionDays != nil {
 		c.RetentionDays = *f.RetentionDays
 	}
+	if f.Graph != nil {
+		c.Graph = *f.Graph
+	}
 	return nil
 }
 
@@ -166,6 +174,8 @@ func (c Config) Validate() error {
 		return errors.New("-fail-threshold must be at least 1")
 	case c.RetentionDays < 0:
 		return errors.New("-retention-days must be 0 or more")
+	case c.Graph != "window" && c.Graph != "browser":
+		return errors.New(`-graph must be "window" or "browser"`)
 	}
 	return nil
 }

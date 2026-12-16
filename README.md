@@ -21,6 +21,7 @@ server is slow" (time to first byte grows).
 | DNS lookup for the URL host (or proxy host) | with each probe | Through the normal Windows resolver. |
 | Proxy auto-config (PAC / WPAD) | at most every 5 minutes | Only if Windows is set to use a PAC script or auto-detect. Windows (WinHTTP) fetches and runs the PAC file, the same way the browser does. |
 | Local graph server | while the app runs | Listens on `127.0.0.1` only, random port. Never on another interface. |
+| Graph window (WebView2) | while the graph window is open | Loads only the local page. WebView2 is Microsoft's Edge runtime and follows your Edge / WebView2 policies; latency-tray starts it with SmartScreen and background networking turned off. Use `-graph browser` to avoid WebView2 entirely. |
 
 It sends **nothing else**: no telemetry, no update checks, no crash reports,
 no fonts or scripts from a CDN. The graph page's HTML, CSS, JavaScript and the
@@ -34,10 +35,28 @@ minimum.
 
 **"Up"** means a 2xx response within `-timeout`.
 
+### The graph window
+
+**Show graph** opens the graph in its own window, using the Microsoft Edge
+WebView2 runtime that ships with Windows 11 (and most up-to-date Windows 10).
+If WebView2 is missing or fails, it opens the same page in the default browser
+instead. `-graph browser` always uses the browser.
+
+The window runs in a separate process: the same exe, started by the tray as
+`latency-tray.exe -graph-window <id>`. A WebView2 problem therefore can't stop
+monitoring. The tray hands the page address to that process on stdin (not on
+the command line), the process only accepts a `http://127.0.0.1:` address,
+and it closes when the tray quits. Developer tools, context menus, autofill
+and password saving are turned off in the window.
+
+The WebView2 runtime is found the documented way (its registry keys) and
+Microsoft's signed `EmbeddedBrowserWebView.dll` is loaded from the runtime's
+install folder with `LoadLibrary`. No DLL is bundled inside latency-tray.exe
+and nothing is loaded from memory.
+
 ### The local graph page
 
-**Show graph** opens `http://127.0.0.1:<random port>/<token>/` in the default
-browser. `<token>` is 32 random bytes made at each start, compared in
+The page is served at `http://127.0.0.1:<random port>/<token>/`. `<token>` is 32 random bytes made at each start, compared in
 constant time. Without it every path returns 404, so other local processes
 and users cannot read the data. Requests whose `Host` header is not exactly
 `127.0.0.1:<port>` are refused, which blocks DNS-rebinding attacks from web
@@ -86,6 +105,7 @@ latency-tray-windows-amd64.exe -url https://app.example.com/health
 | `-fail-threshold` | `3` | Failures in a row before the icon turns red. |
 | `-fresh` | `true` | `true`: no keep-alive, so every probe pays DNS + TCP + TLS (measures network + server). `false`: reuse the connection, so after the first probe mostly the server time is measured. Use `-fresh=false` to set it. |
 | `-retention-days` | `14` | Delete history files older than this many days. `0` keeps everything. |
+| `-graph` | `window` | `window`: show the graph in its own WebView2 window, falling back to the browser. `browser`: always use the default browser. |
 | `-version` | | Show the version and exit. |
 
 Because the exe is a GUI program it has no console: errors and `-h` output are
@@ -106,7 +126,8 @@ unknown keys are an error.
   "warn-ms": 500,
   "fail-threshold": 3,
   "fresh": true,
-  "retention-days": 14
+  "retention-days": 14,
+  "graph": "window"
 }
 ```
 
@@ -134,6 +155,7 @@ needs admin rights. If you move the exe, toggle it off and on again.
 | Log | `%LOCALAPPDATA%\latency-tray\latency-tray.log`, rotated at 1 MiB to `latency-tray.log.1` |
 | Start at login | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\latency-tray-<id>` |
 | Tray icon cache | `%TEMP%\systray_temp_icon_*` (written by the tray library) |
+| Graph window profile | `%LOCALAPPDATA%\latency-tray\WebView2\` (WebView2 cache and settings; only made if the window is used) |
 
 Each history line looks like:
 
@@ -204,6 +226,7 @@ internal/stats/        uptime, percentiles, tray status, ticket summary
 internal/monitor/      probe loop, pause / probe-now, in-memory last hour
 internal/web/          127.0.0.1 graph server; assets/ is embedded
 internal/tray/         tray icon, tooltip and menu; icon drawing
+internal/graphwin/     WebView2 graph window (child process) and browser fallback
 internal/winutil/      mutex, HKCU Run value, shell open, message box
 internal/config/       flags + config.json
 internal/applog/       size-rotated log file
@@ -243,6 +266,7 @@ Kept to the minimum, pinned in `go.mod` / `go.sum`.
 | `golang.org/x/net` | v0.65.0 | yes | `http/httpproxy` for the static proxy bypass list. Already required by go-ieproxy; raised to the current release. |
 | `golang.org/x/sys` | v0.51.0 | yes | Windows mutex, registry, `ShellExecute`, `MessageBox`. Already required by systray and go-ieproxy; raised to the current release. |
 | `golang.org/x/text` | v0.45.0 | yes (indirect) | Pulled in by `x/net`. |
+| `github.com/wailsapp/go-webview2` | v1.0.23 | yes | The graph window. Chosen over `jchv/go-webview2` because that one embeds `WebView2Loader.dll` and loads it from memory; this one finds the installed runtime in pure Go and uses `LoadLibrary`. Its `go.mod` lists `jchv/go-winloader`, which is only compiled with the `native_webview2loader` build tag; latency-tray never sets it, so it is not in the exe. |
 | `github.com/tc-hib/go-winres` | v0.3.3 | **no** (build tool) | Writes the icon, version info and manifest `.syso`. Declared with `tool` in `go.mod`; its own dependencies (urfave/cli, x/image, nfnt/resize, ...) are build-time only. |
 | uPlot | 1.6.32 (MIT) | yes (embedded JS) | Time-series chart, ~50 KB. Vendored in `internal/web/assets/vendor/uplot/` with source URL and hashes in `VENDOR.md`. |
 
@@ -267,13 +291,15 @@ GOOS=windows go list -deps ./cmd/latency-tray | grep '\.' | sort
 - **web**: loopback bind, token required, wrong `Host` refused, no directory
   listing, `api/data` for each range.
 - **config**, **tray** (icon format, tooltip), **applog** (rotation).
+- **graphwin**: the window only accepts a loopback page address; browser mode
+  and the fallback when the window can't start. (The WebView2 window itself
+  needs Windows and is not covered by unit tests.)
 
 ## Not in v0.1
 
 - **Code signing**: `make sign-stub` prints the intended commands; nothing is signed.
 - **Upload to a central server**: history is plain JSONL so a later uploader
   (or a script run by IT) can collect it. Nothing is uploaded today.
-- **Native window / WebView2**: the graph opens in the default browser.
 - **macOS / Linux tray builds**: the code builds and its tests run on Linux;
   `internal/winutil` has non-Windows stand-ins (no single-instance lock, no
   start at login). systray on macOS needs cgo.
