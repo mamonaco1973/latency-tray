@@ -3,7 +3,7 @@
 
 (function () {
   const root = document.querySelector(".viz-root");
-  let range = "1h";
+  let range = ["1h", "24h", "7d"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "1h";
   let data = null;
   let charts = [];
 
@@ -108,7 +108,7 @@
     const ticks = { stroke: css("--border"), width: 1 };
     return [
       { stroke, grid, ticks },
-      { stroke, grid, ticks, size: 56, values: (u, vals) => vals.map((v) => v + " ms") },
+      { stroke, grid, ticks, size: 72, values: (u, vals) => vals.map((v) => v + " ms") },
     ];
   }
 
@@ -159,7 +159,6 @@
       });
     }
     const order = [3, 2, 1, 0]; // TTFB (top of stack) first
-    const surface = css("--surface-1");
     const elP = $("chart-phase");
     const phase = new uPlot({
       ...size(elP),
@@ -169,7 +168,7 @@
       legend: { live: true },
       series: [{}].concat(order.map((k) => ({
         label: phases[k].label,
-        stroke: surface, width: 1, // thin surface line separates the fills
+        stroke: css(phases[k].color), width: 1,
         fill: css(phases[k].color),
         spanGaps: false,
         points: { show: false },
@@ -184,11 +183,16 @@
   document.querySelectorAll(".seg button").forEach((b) => {
     b.addEventListener("click", () => {
       range = b.dataset.range;
-      document.querySelectorAll(".seg button").forEach((x) =>
-        x.setAttribute("aria-pressed", String(x === b)));
+      history.replaceState(null, "", "#" + range);
+      markRange();
       load().catch(showError);
     });
   });
+  function markRange() {
+    document.querySelectorAll(".seg button").forEach((x) =>
+      x.setAttribute("aria-pressed", String(x.dataset.range === range)));
+  }
+  markRange();
 
   $("copy").addEventListener("click", async () => {
     const text = $("summarytext").value;
