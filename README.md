@@ -196,6 +196,16 @@ from all other failures, so you can measure how often this happens in the
 field. To probe through such a proxy, add the URL to the proxy's
 unauthenticated allowlist, or add the host to the bypass list.
 
+## Releases
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`. It lints, tests and
+builds both exes, then publishes a GitHub release with the exes and a
+`SHA256SUMS` file. The version in the exe is the tag without the `v`.
+
+```bash
+git tag -a v0.1.0 -m "v0.1.0" && git push origin v0.1.0
+```
+
 ## Building from Linux
 
 Needs Go 1.26 or later and `make`. No C compiler.
